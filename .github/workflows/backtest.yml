@@ -1,0 +1,243 @@
+name: backtest
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pandas numpy yfinance
+      - name: Create script
+        run: |
+          cat > v2.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """v2: купівля відкату в аптренді (тільки Long, 1D). Правила зафіксовані, оптимізації немає.
+          Вхід:  close > SMA200 і RSI(2) < 10 -> купівля на open наступного дня.
+          Вихід: close > SMA5 або 10 днів -> продаж на open наступного дня; стоп = вхід - 3*ATR14.
+          """
+          import json, sys
+          import numpy as np
+          import pandas as pd
+ 
+          BASKETS = {
+           "STOCKS": ["AAPL","MSFT","NVDA","AMD","TSLA","AMZN","META","GOOGL",
+                      "AVGO","NFLX","JPM","XOM","UNH","CRM","COST"],
+           "ETF":    ["SPY","QQQ","IWM","DIA","XLF","XLE","XLK","XLV","XLI","XLP","XLY","XLU"],
+          }
+          PERIODS = {"A 2010-2019": ("2010-01-01","2019-12-31"),
+                     "B 2020-2023": ("2020-01-01","2023-12-31"),
+                     "C 2024+ (довідково)": ("2024-01-01","2100-01-01")}
+          RSI_MAX, STOP_ATR, MAX_BARS, ALLOC, MAX_POS, SLIP = 10, 3.0, 10, 0.10, 10, 0.0005
+          CAPITAL = 100_000.0
+ 
+          def wilder(s, n): return s.ewm(alpha=1/n, adjust=False, min_periods=n).mean()
+ 
+          def prepare(d):
+              c = d.close; x = c.diff()
+              up, dn = wilder(x.clip(lower=0), 2), wilder((-x).clip(lower=0), 2)
+              pc = c.shift()
+              tr = pd.concat([d.high-d.low, (d.high-pc).abs(), (d.low-pc).abs()], axis=1).max(axis=1)
+              out = d[["open","high","low","close"]].copy()
+              out["rsi"] = 100*up/(up+dn)
+              out["atr"] = wilder(tr, 14)
+              sma200, sma5 = c.rolling(200).mean(), c.rolling(5).mean()
+              liquid = (c > 10) & ((c*d.volume).rolling(20).mean() > 100e6)
+              out["trend"] = (liquid & (c > sma200)).astype(float)
+              out["sig"] = (liquid & (c > sma200) & (out.rsi < RSI_MAX)).astype(float)
+              out["leave"] = (c > sma5).astype(float)
+              return out
+ 
+          def matrices(data, tickers):
+              prep = {t: prepare(data[t]) for t in tickers if t in data}
+              days = sorted(set().union(*[p.index for p in prep.values()]))
+              cols = ["open","high","low","close","rsi","atr","trend","sig","leave"]
+              M = {c: np.column_stack([prep[t][c].reindex(days).values for t in prep]) for c in cols}
+              for c in ("trend","sig","leave"): M[c] = np.nan_to_num(M[c]) > 0.5
+              return pd.DatetimeIndex(days), list(prep), M
+ 
+          def run(days, names, M, start, end, sig=None):
+              sig = M["sig"] if sig is None else sig
+              O, L, C, A, R, leave = (M[k] for k in ("open","low","close","atr","rsi","leave"))
+              idx = np.flatnonzero((days >= start) & (days <= end))
+              cash, pos, trades, eq, expo = CAPITAL, {}, [], [], []
+              prev_eq, last = CAPITAL, np.zeros(len(names))
+ 
+              def sell(k, i, price, why):
+                  nonlocal cash
+                  q = pos.pop(k); px = price*(1-SLIP)
+                  cash += q["qty"]*px
+                  trades.append((names[k], q["day"], days[i], q["px"], px, q["qty"]*(px-q["px"]),
+                                 100*(px/q["px"]-1), why))
+ 
+              for i in idx:
+                  # 1) виходи на відкритті
+                  for k in list(pos):
+                      o = O[i,k]
+                      if np.isnan(o): continue
+                      if o <= pos[k]["stop"]: sell(k, i, o, "gap_stop")
+                      elif pos[k]["exit"]:    sell(k, i, o, pos[k]["exit"])
+                  # 2) входи на відкритті за вчорашнім сигналом; пріоритет - найнижчий RSI
+                  if i > 0:
+                      cand = [k for k in np.flatnonzero(sig[i-1]) if k not in pos and not np.isnan(O[i,k])]
+                      for k in sorted(cand, key=lambda k: R[i-1,k]):
+                          if len(pos) >= MAX_POS: break
+                          px = O[i,k]*(1+SLIP)
+                          spend = min(prev_eq*ALLOC, cash)
+                          if spend < 1000 or not np.isfinite(A[i-1,k]): continue
+                          cash -= spend
+                          pos[k] = dict(px=px, qty=spend/px, stop=px-STOP_ATR*A[i-1,k],
+                                        day=days[i], bars=0, exit=None)
+                  # 3) стоп усередині дня, потім рішення про вихід на закритті
+                  for k in list(pos):
+                      if np.isnan(C[i,k]): continue
+                      q = pos[k]
+                      if L[i,k] <= q["stop"]: sell(k, i, q["stop"], "stop"); continue
+                      q["bars"] += 1
+                      if leave[i,k]:              q["exit"] = "sma5"
+                      elif q["bars"] >= MAX_BARS: q["exit"] = "time"
+                  ok = ~np.isnan(C[i]); last[ok] = C[i][ok]
+                  inv = sum(q["qty"]*last[k] for k, q in pos.items())
+                  prev_eq = cash + inv
+                  eq.append(prev_eq); expo.append(inv/prev_eq)
+              for k in list(pos): sell(k, idx[-1], last[k], "end")
+              if eq: eq[-1] = cash
+              tr = pd.DataFrame(trades, columns=["ticker","entry_day","exit_day","entry","exit",
+                                                 "pnl","ret_pct","reason"])
+              return tr, pd.Series(eq, index=days[idx]), float(np.mean(expo)) if expo else 0.0
+ 
+          def curve_stats(eq, start_value):
+              v = np.r_[start_value, eq.values]; r = v[1:]/v[:-1]-1
+              years = len(r)/252
+              return dict(cagr_pct=round(100*((v[-1]/v[0])**(1/years)-1), 1),
+                          max_dd_pct=round(100*float((v/np.maximum.accumulate(v)-1).min()), 1),
+                          sharpe=round(float(r.mean()/r.std()*np.sqrt(252)), 2) if r.std() > 0 else 0.0)
+ 
+          def month_ci(tr, n=3000):
+              """95% CI середньої угоди; перевибірка цілими місяцями, бо угоди йдуть пачками."""
+              g = tr.groupby(tr.entry_day.dt.to_period("M")).ret_pct.agg(["sum","count"]).values
+              rng = np.random.default_rng(1)
+              pick = rng.integers(0, len(g), (n, len(g)))
+              m = g[pick,0].sum(1)/g[pick,1].sum(1)
+              return [round(float(x), 3) for x in np.percentile(m, [2.5, 97.5])]
+ 
+          def random_signals(days, M, start, end, rng):
+              """Та сама кількість сигналів на тікер, але у випадкові дні аптренду."""
+              window = (days >= start) & (days <= end)
+              fake = np.zeros_like(M["sig"])
+              for k in range(fake.shape[1]):
+                  n = int((M["sig"][:,k] & window).sum())
+                  pool = np.flatnonzero(M["trend"][:,k] & window)
+                  if n: fake[rng.choice(pool, n, replace=False), k] = True
+              return fake
+ 
+          def evaluate(days, names, M, start, end, runs):
+              start, end = pd.Timestamp(start), pd.Timestamp(end)
+              tr, eq, expo = run(days, names, M, start, end)
+              if len(tr) < 2: return dict(trades=len(tr), passed=False), tr
+              gain, loss = tr.pnl[tr.pnl > 0].sum(), -tr.pnl[tr.pnl < 0].sum()
+              avg = float(tr.ret_pct.mean())
+              rng = np.random.default_rng(7)
+              rnd = []
+              for _ in range(runs):
+                  t = run(days, names, M, start, end, random_signals(days, M, start, end, rng))[0]
+                  rnd.append(t.ret_pct.mean())
+              res = dict(trades=len(tr), win_rate=round(100*float((tr.pnl > 0).mean()), 1),
+                  profit_factor=round(float(gain/loss), 2) if loss > 0 else 999.0,
+                  avg_trade_pct=round(avg, 3), avg_trade_ci95=month_ci(tr),
+                  exposure_pct=round(100*expo, 1), **curve_stats(eq, CAPITAL),
+                  random_avg_trade_pct=round(float(np.mean(rnd)), 3),
+                  beats_random_pct=round(100*float(np.mean(np.array(rnd) < avg)), 1))
+              res["passed"] = bool(res["profit_factor"] > 1.5 and res["trades"] >= 100
+                                   and res["avg_trade_ci95"][0] > 0 and res["beats_random_pct"] >= 95)
+              return res, tr
+ 
+          def report(data, runs=200):
+              out, all_ok = [], True
+              for basket, tickers in BASKETS.items():
+                  days, names, M = matrices(data, tickers)
+                  for label, (a, b) in PERIODS.items():
+                      res, tr = evaluate(days, names, M, a, b, runs)
+                      spy = data["SPY"].close
+                      spy = spy[(spy.index >= a) & (spy.index <= b)]
+                      res = dict(basket=basket, period=label, tickers=len(names), **res,
+                                 spy_buy_hold=curve_stats(spy.iloc[1:], spy.iloc[0]))
+                      if not label.startswith("C"): all_ok &= res["passed"]
+                      out.append(res); tr.to_csv(f"results/trades_{basket}_{label[0]}.csv", index=False)
+                      print(json.dumps(res, ensure_ascii=False), flush=True)
+              verdict = ("ПРОЙДЕНО (далі paper trading)" if all_ok
+                         else "НЕ ПРОЙДЕНО - не торгувати")
+              return out, verdict
+ 
+          def markdown(out, verdict):
+              lines = [f"## v2: {verdict}", "",
+                "| Кошик | Період | Угод | WR % | PF | Сер. угода % | CAGR % | MaxDD % | Sharpe | Краще за випадкові % | SPY CAGR / DD / Sharpe | Тест |",
+                "|" + "---|"*12]
+              for r in out:
+                  s = r["spy_buy_hold"]
+                  lines.append(f"| {r['basket']} ({r['tickers']}) | {r['period']} | {r['trades']} | "
+                    f"{r.get('win_rate')} | {r.get('profit_factor')} | {r.get('avg_trade_pct')} | "
+                    f"{r.get('cagr_pct')} | {r.get('max_dd_pct')} | {r.get('sharpe')} | "
+                    f"{r.get('beats_random_pct')} | {s['cagr_pct']} / {s['max_dd_pct']} / {s['sharpe']} | "
+                    f"{'так' if r['passed'] else 'ні'} |")
+              return "\n".join(lines) + "\n"
+ 
+          def synthetic(n=4800, seed=0):
+              rng = np.random.default_rng(seed); out = {}
+              idx = pd.bdate_range("2008-01-01", periods=n)
+              for t in sorted(set(sum(BASKETS.values(), []))):
+                  c = 100*np.exp(np.cumsum(rng.normal(0, 0.012, n)))
+                  o = np.r_[c[0], c[:-1]]*np.exp(rng.normal(0, 0.003, n))
+                  out[t] = pd.DataFrame(dict(open=o, high=np.maximum(o,c)*1.006,
+                      low=np.minimum(o,c)*0.994, close=c, volume=rng.lognormal(15.5, 0.4, n)), index=idx)
+              return out
+ 
+          def selftest():
+              data = synthetic()
+              full = prepare(data["AAPL"])
+              for cut in (600, 2000, 4000):
+                  short = prepare(data["AAPL"].iloc[:cut])
+                  assert short[["sig","leave","trend"]].equals(full[["sig","leave","trend"]].iloc[:cut])
+              print("OK  look-ahead")
+              days, names, M = matrices(data, BASKETS["STOCKS"])
+              tr, eq, _ = run(days, names, M, days[0], days[-1])
+              assert abs(tr.pnl.sum() - (eq.iloc[-1]-CAPITAL)) < 1e-6
+              assert (tr.exit_day >= tr.entry_day).all()
+              print(f"OK  P&L сходиться; випадкові дані: угод {len(tr)}, середня {tr.ret_pct.mean():+.3f}%")
+              assert tr.ret_pct.mean() < 0.1
+ 
+          def main():
+              if "--selftest" in sys.argv: return selftest()
+              import os, yfinance as yf
+              os.makedirs("results", exist_ok=True)
+              names = sorted(set(sum(BASKETS.values(), [])))
+              raw = yf.download(names, start="2008-01-01", auto_adjust=True, group_by="ticker",
+                                progress=False, threads=False)
+              now = pd.Timestamp.now(tz="America/New_York")
+              data = {}
+              for t in names:
+                  try: d = raw[t].dropna().rename(columns=str.lower)
+                  except KeyError: continue
+                  if d.index.tz is not None: d.index = d.index.tz_localize(None)
+                  if now.hour < 17: d = d[d.index < now.tz_localize(None).normalize()]
+                  if len(d) > 500: data[t] = d
+              missing = [t for t in names if t not in data]
+              if missing: sys.exit(f"Не завантажились: {missing}. Повторіть запуск пізніше.")
+              out, verdict = report(data)
+              json.dump(dict(verdict=verdict, results=out), open("results/report_v2.json","w"),
+                        indent=2, ensure_ascii=False)
+              open("results/summary.md","w").write(markdown(out, verdict))
+              print(verdict)
+ 
+          if __name__ == "__main__":
+              main()
+          PYEOF
+      - name: Selftest
+        run: python v2.py --selftest
+      - name: Backtest
+        run: |
+          python v2.py
+          cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: results-v2, path: results }
+ 
