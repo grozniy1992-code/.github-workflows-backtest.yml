@@ -1,0 +1,366 @@
+{
+  "timeframe": "1d",
+  "start": "2023-12-02",
+  "split": "2025-12-01",
+  "end": "2026-12-02",
+  "baseline_full": {
+    "trades": 109,
+    "win_rate": 34.9,
+    "profit_factor": 0.81,
+    "avg_R": -0.122,
+    "avg_trade_pct": -0.44,
+    "max_dd_pct": -13.2,
+    "total_return_pct": -6.4
+  },
+  "by_side": {
+    "LONG": {
+      "n": 79,
+      "win": 40.5,
+      "avg_R": -0.005
+    },
+    "SHORT": {
+      "n": 30,
+      "win": 20.0,
+      "avg_R": -0.429
+    }
+  },
+  "by_setup": {
+    "BO": {
+      "n": 79,
+      "win": 39.2,
+      "avg_R": 0.007
+    },
+    "FB": {
+      "n": 30,
+      "win": 23.3,
+      "avg_R": -0.46
+    }
+  },
+  "by_reason": {
+    "end": {
+      "n": 1,
+      "win": 100.0,
+      "avg_R": 1.312
+    },
+    "gap_stop": {
+      "n": 7,
+      "win": 0.0,
+      "avg_R": -1.388
+    },
+    "gap_target": {
+      "n": 3,
+      "win": 100.0,
+      "avg_R": 3.361
+    },
+    "reverse": {
+      "n": 2,
+      "win": 100.0,
+      "avg_R": 0.761
+    },
+    "stop": {
+      "n": 54,
+      "win": 0.0,
+      "avg_R": -1.015
+    },
+    "target": {
+      "n": 15,
+      "win": 100.0,
+      "avg_R": 1.985
+    },
+    "time": {
+      "n": 27,
+      "win": 63.0,
+      "avg_R": 0.317
+    }
+  },
+  "baseline_out_of_sample": {
+    "trades": 31,
+    "win_rate": 19.4,
+    "profit_factor": 0.34,
+    "avg_R": -0.564,
+    "avg_trade_pct": -2.46,
+    "max_dd_pct": -8.5,
+    "total_return_pct": -8.3
+  },
+  "optimized_params": {
+    "rvol_min": 1.3,
+    "target_r": 3.0,
+    "time_stop": 20,
+    "trail": false
+  },
+  "optimized_in_sample": {
+    "trades": 112,
+    "win_rate": 38.4,
+    "profit_factor": 1.24,
+    "avg_R": 0.17,
+    "avg_trade_pct": 0.7,
+    "max_dd_pct": -6.6,
+    "total_return_pct": 9.0
+  },
+  "optimized_out_of_sample": {
+    "trades": 44,
+    "win_rate": 15.9,
+    "profit_factor": 0.36,
+    "avg_R": -0.574,
+    "avg_trade_pct": -2.51,
+    "max_dd_pct": -12.1,
+    "total_return_pct": -11.9
+  },
+  "oos_avg_R_ci95": [
+    -0.903,
+    -0.181
+  ],
+  "oos_beats_random_pct": 0.0,
+  "checks": {
+    "PF>1.5": false,
+    "угод>=50": false,
+    "CI_нижня>0": false,
+    "кращий_за_95%_випадкових": false
+  },
+  "verdict": "НЕ ПРОЙДЕНО - не торгувати",
+  "tickers_loaded": 15
+}
+{
+  "timeframe": "4h",
+  "start": "2024-07-08",
+  "split": "2026-02-13",
+  "end": "2026-12-02",
+  "baseline_full": {
+    "trades": 257,
+    "win_rate": 36.6,
+    "profit_factor": 0.83,
+    "avg_R": -0.109,
+    "avg_trade_pct": -0.33,
+    "max_dd_pct": -18.0,
+    "total_return_pct": -12.7
+  },
+  "by_side": {
+    "LONG": {
+      "n": 163,
+      "win": 36.8,
+      "avg_R": -0.149
+    },
+    "SHORT": {
+      "n": 94,
+      "win": 36.2,
+      "avg_R": -0.04
+    }
+  },
+  "by_setup": {
+    "BO": {
+      "n": 166,
+      "win": 35.5,
+      "avg_R": -0.13
+    },
+    "FB": {
+      "n": 91,
+      "win": 38.5,
+      "avg_R": -0.071
+    }
+  },
+  "by_reason": {
+    "end": {
+      "n": 1,
+      "win": 100.0,
+      "avg_R": 1.425
+    },
+    "gap_stop": {
+      "n": 27,
+      "win": 0.0,
+      "avg_R": -1.723
+    },
+    "gap_target": {
+      "n": 13,
+      "win": 100.0,
+      "avg_R": 2.976
+    },
+    "reverse": {
+      "n": 15,
+      "win": 40.0,
+      "avg_R": -0.031
+    },
+    "stop": {
+      "n": 105,
+      "win": 0.0,
+      "avg_R": -1.018
+    },
+    "target": {
+      "n": 31,
+      "win": 100.0,
+      "avg_R": 1.98
+    },
+    "time": {
+      "n": 65,
+      "win": 66.2,
+      "avg_R": 0.375
+    }
+  },
+  "baseline_out_of_sample": {
+    "trades": 80,
+    "win_rate": 23.8,
+    "profit_factor": 0.48,
+    "avg_R": -0.373,
+    "avg_trade_pct": -1.66,
+    "max_dd_pct": -16.1,
+    "total_return_pct": -14.4
+  },
+  "optimized_params": {
+    "rvol_min": 1.3,
+    "target_r": 3.0,
+    "time_stop": 20,
+    "trail": false
+  },
+  "optimized_in_sample": {
+    "trades": 230,
+    "win_rate": 38.3,
+    "profit_factor": 1.12,
+    "avg_R": 0.087,
+    "avg_trade_pct": 0.41,
+    "max_dd_pct": -8.4,
+    "total_return_pct": 8.8
+  },
+  "optimized_out_of_sample": {
+    "trades": 114,
+    "win_rate": 25.4,
+    "profit_factor": 0.51,
+    "avg_R": -0.373,
+    "avg_trade_pct": -1.51,
+    "max_dd_pct": -21.1,
+    "total_return_pct": -19.7
+  },
+  "oos_avg_R_ci95": [
+    -0.613,
+    -0.108
+  ],
+  "oos_beats_random_pct": 1.0,
+  "checks": {
+    "PF>1.5": false,
+    "угод>=50": true,
+    "CI_нижня>0": false,
+    "кращий_за_95%_випадкових": false
+  },
+  "verdict": "НЕ ПРОЙДЕНО - не торгувати",
+  "tickers_loaded": 15
+}
+{
+  "timeframe": "1h",
+  "start": "2024-02-27",
+  "split": "2025-12-31",
+  "end": "2026-12-02",
+  "baseline_full": {
+    "trades": 1011,
+    "win_rate": 37.5,
+    "profit_factor": 0.83,
+    "avg_R": -0.096,
+    "avg_trade_pct": -0.2,
+    "max_dd_pct": -31.7,
+    "total_return_pct": -30.4
+  },
+  "by_side": {
+    "LONG": {
+      "n": 586,
+      "win": 39.9,
+      "avg_R": -0.052
+    },
+    "SHORT": {
+      "n": 425,
+      "win": 34.1,
+      "avg_R": -0.158
+    }
+  },
+  "by_setup": {
+    "BO": {
+      "n": 518,
+      "win": 38.0,
+      "avg_R": -0.047
+    },
+    "FB": {
+      "n": 493,
+      "win": 36.9,
+      "avg_R": -0.149
+    }
+  },
+  "by_reason": {
+    "end": {
+      "n": 1,
+      "win": 0.0,
+      "avg_R": -0.043
+    },
+    "gap_stop": {
+      "n": 90,
+      "win": 0.0,
+      "avg_R": -1.685
+    },
+    "gap_target": {
+      "n": 38,
+      "win": 100.0,
+      "avg_R": 3.035
+    },
+    "reverse": {
+      "n": 63,
+      "win": 39.7,
+      "avg_R": 0.024
+    },
+    "stop": {
+      "n": 420,
+      "win": 0.0,
+      "avg_R": -1.038
+    },
+    "target": {
+      "n": 140,
+      "win": 100.0,
+      "avg_R": 1.96
+    },
+    "time": {
+      "n": 259,
+      "win": 68.0,
+      "avg_R": 0.381
+    }
+  },
+  "baseline_out_of_sample": {
+    "trades": 321,
+    "win_rate": 38.6,
+    "profit_factor": 0.82,
+    "avg_R": -0.073,
+    "avg_trade_pct": -0.19,
+    "max_dd_pct": -16.4,
+    "total_return_pct": -12.2
+  },
+  "optimized_params": {
+    "rvol_min": 2.0,
+    "target_r": 2.0,
+    "time_stop": 10,
+    "trail": false
+  },
+  "optimized_in_sample": {
+    "trades": 447,
+    "win_rate": 41.4,
+    "profit_factor": 0.85,
+    "avg_R": -0.097,
+    "avg_trade_pct": -0.17,
+    "max_dd_pct": -16.0,
+    "total_return_pct": -12.3
+  },
+  "optimized_out_of_sample": {
+    "trades": 174,
+    "win_rate": 46.0,
+    "profit_factor": 0.85,
+    "avg_R": -0.029,
+    "avg_trade_pct": -0.13,
+    "max_dd_pct": -10.3,
+    "total_return_pct": -5.0
+  },
+  "oos_avg_R_ci95": [
+    -0.204,
+    0.157
+  ],
+  "oos_beats_random_pct": 82.0,
+  "checks": {
+    "PF>1.5": false,
+    "угод>=50": true,
+    "CI_нижня>0": false,
+    "кращий_за_95%_випадкових": false
+  },
+  "verdict": "НЕ ПРОЙДЕНО - не торгувати",
+  "tickers_loaded": 15
+}
